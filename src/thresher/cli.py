@@ -15,6 +15,7 @@ import pandas as pd
 
 from thresher import algorithm, log
 from thresher.backends import AVAILABLE_BACKENDS
+from thresher.exceptions import LABEL_NOT_IN_MAPPING, LabelMappingError
 from thresher.interface import Thresher
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
@@ -135,15 +136,16 @@ def _with_cli_hint(message: str) -> str:
     """Re-point a library error message at the command-line equivalent.
 
     The exceptions are written for people calling the Python API, so they name methods and
-    constructor options. Someone in a terminal cannot act on that advice, so the flag that
-    does the same job is appended here.
+    constructor options. Point terminal users at the corresponding flags instead.
 
     Args:
         message: the exception text as raised by the library.
 
     Returns:
-        The message with a command-line hint appended where one applies.
+        The message with command-line advice where applicable.
     """
+    if message == LABEL_NOT_IN_MAPPING:
+        return "A value in the label column matches neither of the two values passed to --labels."
     if "Unknown algorithm" in message:
         message = message.replace(
             "Run get_supported_algorithms() to list them at runtime.",
@@ -157,7 +159,7 @@ def _with_cli_hint(message: str) -> str:
     if "Unknown algorithm_params key(s)" in message:
         # The library names the constructor option; in a terminal these arrive as -p.
         message = message.replace("Unknown algorithm_params key(s)", "Unknown -p/--param key(s)")
-    return message
+    return message.replace("backend='local'", "--backend local")
 
 
 def _list_algorithms(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
@@ -382,13 +384,7 @@ def _run(
 
     try:
         threshold = Thresher(**options).optimize_threshold(scores, actual_classes)
-    except ImportError as exc:
-        # Asking for a backend whose dependency is missing; the message already says how
-        # to install it.
-        raise click.ClickException(str(exc)) from exc
-    except ValueError as exc:
-        # Bad algorithm names and unusable labels both arrive here, already carrying a
-        # message written for a human - just one aimed at the Python API.
+    except (ImportError, ValueError, LabelMappingError) as exc:
         raise click.ClickException(_with_cli_hint(str(exc))) from exc
 
     # The bare number on stdout, so the result can be piped straight into something else.

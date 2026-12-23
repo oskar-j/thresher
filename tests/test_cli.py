@@ -1,5 +1,6 @@
 """The `thresher` command-line interface."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -157,6 +158,15 @@ class TestErrors:
         assert "--labels" in result.output
         assert "Thresher(labels=" not in result.output
 
+    def test_label_outside_the_given_pair(self, runner: CliRunner) -> None:
+        data = "score,actual\n0.1,0\n0.4,2\n0.7,1\n"
+        result = runner.invoke(main, ["-", "--labels", "0,1"], input=data)
+
+        assert result.exit_code == 1
+        assert "Error:" in result.output
+        assert "--labels" in result.output
+        assert "map_labels" not in result.output
+
     def test_single_class(self, runner: CliRunner, tmp_path: Path) -> None:
         path = tmp_path / "one_class.csv"
         path.write_text("score,actual\n0.1,-1\n0.2,-1\n")
@@ -281,19 +291,16 @@ class TestBackendOption:
         assert 0.3 <= float(result.output.strip()) < 0.4
 
     def test_ray_without_the_extra_explains_how_to_install_it(
-        self, runner: CliRunner, basic_csv: Path
+        self, runner: CliRunner, basic_csv: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        try:
-            import ray  # noqa: F401
-        except ImportError:
-            pass
-        else:
-            pytest.skip("Ray is installed, so this error path cannot be reached")
+        monkeypatch.setitem(sys.modules, "ray", None)
 
         result = runner.invoke(main, [str(basic_csv), "--backend", "ray"])
 
         assert result.exit_code == 1
         assert "thresher-py[ray]" in result.output
+        assert "--backend local" in result.output
+        assert "backend='local'" not in result.output
 
     def test_unknown_backend_is_rejected_by_the_parser(self, runner: CliRunner, basic_csv: Path) -> None:
         result = runner.invoke(main, [str(basic_csv), "--backend", "nope"])
