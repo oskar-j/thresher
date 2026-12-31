@@ -8,6 +8,7 @@ by `exact`, which returns the same answer, or a marginally better one, in O(n lo
 from collections.abc import Sequence
 
 from thresher import log
+from thresher.algs.common.tools import split_midpoint
 from thresher.backends import Backend, LocalBackend, MultiprocessingBackend
 from thresher.backends.mp_backend import resolve_worker_count
 from thresher.exceptions import InsufficientDataError
@@ -95,7 +96,7 @@ def run(
 
     # Every midpoint between adjacent sorted scores, duplicates included, exactly as
     # before - scoring them is now one batched call instead of a nested loop.
-    candidates = [(low + high) / 2 for low, high in pairwise(sorted(scores))]
+    candidates = [split_midpoint(low, high) for low, high in pairwise(sorted(scores))]
 
     if not candidates:
         # 'pairwise' yields nothing for fewer than two scores, so there was no candidate

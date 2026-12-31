@@ -7,7 +7,6 @@ force search over every distinguishable threshold rather than against a toleranc
 import math
 import random
 from collections.abc import Callable
-from itertools import pairwise
 
 import pytest
 
@@ -29,16 +28,34 @@ def accuracy(threshold: float, scores: list[float], actual_classes: list[int]) -
 def best_possible_accuracy(scores: list[float], actual_classes: list[int]) -> float:
     """Brute force over every split a threshold can induce.
 
-    Deliberately naive - it enumerates the midpoint between each pair of adjacent distinct
-    values and scores each from scratch, plus both edge splits: the maximum itself
-    (everything negative) and just below the minimum (everything positive). That is the
-    definition the sweep has to meet.
+    Under the strict > rule each distinct score represents the split just after it.
+    This includes the all-negative split at the maximum. Add the all-positive split
+    below the minimum, without relying on the solvers' midpoint arithmetic.
     """
-    unique = sorted(set(scores))
-    candidates = [(low + high) / 2 for low, high in pairwise(unique)]
-    candidates.append(unique[-1])
-    candidates.append(math.nextafter(unique[0], -math.inf))
+    candidates = sorted(set(scores))
+    candidates.append(math.nextafter(candidates[0], -math.inf))
     return max(accuracy(t, scores, actual_classes) for t in candidates)
+
+
+@pytest.mark.parametrize("algorithm", ["exact", "ls"])
+@pytest.mark.parametrize(
+    ("low", "high", "expected"),
+    [
+        (1.0000000000000002, 1.0000000000000004, 1.0000000000000002),
+        (-math.ulp(0.0), 0.0, -math.ulp(0.0)),
+        (1e308, 1.5e308, 1.25e308),
+        (-1.5e308, -1e308, -1.25e308),
+        (-1e308, 1e308, 0.0),
+    ],
+)
+def test_midpoint_preserves_the_split(algorithm: str, low: float, high: float, expected: float) -> None:
+    """The returned threshold must realize the split even if no float lies in the gap."""
+    scores = [low, high]
+    labels = [-1, 1]
+    threshold = thresher.Thresher(algorithm=algorithm).optimize_threshold(scores, labels)
+
+    assert threshold == expected
+    assert accuracy(threshold, scores, labels) == best_possible_accuracy(scores, labels) == 1.0
 
 
 @pytest.fixture
