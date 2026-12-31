@@ -29,6 +29,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from thresher import log
+from thresher.algs.common.tools import split_midpoint
 from thresher.backends import Backend, LocalBackend
 from thresher.exceptions import InsufficientDataError
 from thresher.progress import make_progress
@@ -141,7 +142,9 @@ def sweep_class_counts(
                 best_correct = correct
                 # Below the largest score, sit between the two scores being separated; at
                 # the largest score, sit on it, which predicts everything negative.
-                best_threshold = (score + ordered[index + 1]) / 2 if index + 1 < distinct else float(score)
+                best_threshold = (
+                    split_midpoint(score, ordered[index + 1]) if index + 1 < distinct else float(score)
+                )
 
     # The one split no threshold inside the data can express: everything classified
     # positive, which needs a threshold strictly below the smallest score. nextafter gives
